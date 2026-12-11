@@ -52,13 +52,3 @@ Run the automated suite from the project folder with the virtual environment you
 The browser page lets the office manager review every list and resolve data issues in one place. Plain-text email drafts fit the existing handoff and can be copied into the office manager’s usual email client.
 
 Flask and Jinja render the page, locally served Bootstrap CSS handles the layout, and a small JavaScript file switches between managers and handles draft actions. Python’s CSV reader and openpyxl feed the same follow-up rules. Keeping those rules separate from the web page makes them easy to test and reuse. The app processes each upload in memory on the local machine.
-
-## What I would build next
-
-For this customer, I’d run the tool alongside the office manager’s Monday process for a few weeks. I’d compare the lists and measure how much time the report saves. I’d check that the export includes older applications that are still open, confirm what updates the status date, and ask whether Discovered can provide stable application IDs, manager email addresses, and call or booking activity. With that information, we could route drafts reliably and make the follow-up reasons more precise.
-
-Once the office manager trusts the results, I’d schedule the Monday report from the live export. The office manager would review the drafts and see a clear alert if the export was missing or the report failed.
-
-## How I would reuse it across 200 customers
-
-I’d keep one implementation for reading applications, applying follow-up rules, and generating manager reports. Each customer would have settings for their export columns, statuses, waiting periods, time zone, and manager email addresses. I’d start with a standard Discovered configuration and validate each customer’s setup against a sample export before scheduling their first report. Each customer’s settings and candidate data would stay separate. That lets a fix to date parsing or duplicate handling benefit every customer on the next release.
