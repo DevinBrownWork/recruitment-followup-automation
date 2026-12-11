@@ -1,0 +1,240 @@
+{% macro follow_up_table(items, label) -%}
+<div class="table-responsive">
+    <table class="table report-table align-middle mb-0" aria-label="{{ label }}">
+        <thead>
+            <tr>
+                <th scope="col">Candidate</th>
+                <th scope="col">Job title</th>
+                <th scope="col">Current status</th>
+                <th scope="col" class="text-nowrap">Days waiting</th>
+                <th scope="col">Suggested action</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for item in items %}
+            {% set application = item.application %}
+            <tr>
+                <td>
+                    <strong>{{ application.candidate_name or "Name missing" }}</strong>
+                    <small>{{ application.email }}</small>
+                </td>
+                <td>{{ application.job_title }}</td>
+                <td>
+                    <span class="stage">{{ application.status }}</span>
+                    <small><time datetime="{{ application.status_date }}">{{ application.status_date.strftime("%b %d, %Y") }}</time></small>
+                </td>
+                <td><span class="days">{{ item.days_in_status }}d</span></td>
+                <td class="action-cell">
+                    <strong>{{ item.reason }}</strong>
+                    <small>{{ item.suggested_action }}</small>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{%- endmacro %}
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Weekly recruitment report</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap.min.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='report.css') }}">
+    <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</head>
+<body>
+    <a class="skip-link visually-hidden-focusable" href="#main">Skip to content</a>
+    <div class="workspace">
+        <aside class="sidebar">
+            <a class="brand" href="{{ url_for('index') }}">
+                <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
+                <span>Recruitment<br class="brand-break"> Reports</span>
+            </a>
+            <nav class="workspace-nav" aria-label="Report sections">
+                <a href="#upload" class="nav-link nav-upload">Upload export</a>
+                {% if report and report.source_row_count %}
+                <a href="#managers" class="nav-link">Hiring managers</a>
+                <a href="#unassigned" class="nav-link">Unassigned <span>{{ report.unassigned_follow_ups|length }}</span></a>
+                <a href="#warnings" class="nav-link">Data warnings <span>{{ report.warnings|length }}</span></a>
+                {% endif %}
+            </nav>
+        </aside>
+
+        <main id="main" class="main-content">
+            <header class="page-header">
+                <div>
+                    <h1>Weekly recruitment report</h1>
+                    <p>Find applications that need follow-up and prepare an email for each hiring manager.</p>
+                </div>
+                {% if report %}
+                <time class="report-date" datetime="{{ report.report_date }}">{{ report.report_date.strftime("%B %d, %Y") }}</time>
+                {% endif %}
+            </header>
+
+            <section class="surface upload-panel" id="upload" aria-labelledby="upload-heading">
+                <h2 id="upload-heading">Upload weekly export</h2>
+                <form id="report-form" method="post" enctype="multipart/form-data" class="row g-3 align-items-start">
+                    <div class="col-md">
+                        <label class="form-label" for="export">Applicant export</label>
+                        <input class="form-control{% if errors and errors.file %} is-invalid{% endif %}" type="file" id="export" name="export" accept=".csv,.xlsx" aria-describedby="export-help{% if errors and errors.file %} export-error{% endif %}"{% if errors and errors.file %} aria-invalid="true"{% endif %} required>
+                        <div id="export-help" class="form-text">CSV or Excel (.xlsx)</div>
+                        {% if errors and errors.file %}<div class="invalid-feedback" id="export-error" role="alert">{{ errors.file }}</div>{% endif %}
+                        {% if report and report.source_row_count %}
+                        <p class="form-text mb-0 source-name">
+                            <strong>Current report file</strong>
+                            <span id="current-report-file">{{ source_name }}</span>
+                        </p>
+                        {% endif %}
+                    </div>
+                    <div class="col-md-auto">
+                        <label class="form-label" for="report-date">Report date</label>
+                        <input class="form-control date-field{% if errors and errors.date %} is-invalid{% endif %}" type="date" id="report-date" name="report_date" value="{{ date_value }}"{% if errors and errors.date %} aria-invalid="true" aria-describedby="date-error"{% endif %} required>
+                        {% if errors and errors.date %}<div class="invalid-feedback" id="date-error" role="alert">{{ errors.date }}</div>{% endif %}
+                    </div>
+                    <div class="col-md-auto form-action">
+                        <button type="submit" class="btn btn-primary">Generate report</button>
+                    </div>
+                </form>
+            </section>
+
+            {% if report and report.source_row_count %}
+            <section id="overview" aria-labelledby="overview-heading">
+                <div class="section-header">
+                    <h2 id="overview-heading">Report overview</h2>
+                </div>
+                <div class="row row-cols-2 row-cols-lg-4 g-3 metrics">
+                    <div class="col"><div class="surface metric">
+                        <div class="metric-label">Rows reviewed</div>
+                        <strong id="rows-reviewed">{{ report.source_row_count }}</strong>
+                        <small>{{ report.exact_duplicates_removed }} {{ "duplicate" if report.exact_duplicates_removed == 1 else "duplicates" }} removed</small>
+                    </div></div>
+                    <div class="col"><div class="surface metric metric-highlight">
+                        <div class="metric-label">Follow-ups due</div>
+                        <strong id="total-follow-ups">{{ report.total_follow_ups }}</strong>
+                        <small>Includes unassigned</small>
+                    </div></div>
+                    <div class="col"><a href="#unassigned" class="surface metric metric-link">
+                        <div class="metric-label">Unassigned</div>
+                        <strong id="unassigned-count">{{ report.unassigned_follow_ups|length }}</strong>
+                        <small>Follow-ups without an owner</small>
+                    </a></div>
+                    <div class="col"><a href="#warnings" class="surface metric metric-link metric-warning">
+                        <div class="metric-label">Data warnings</div>
+                        <strong id="warning-count">{{ report.warnings|length }}</strong>
+                        <small>Issues to review</small>
+                    </a></div>
+                </div>
+            </section>
+
+            <section class="surface report-panel" id="managers" aria-labelledby="managers-heading" data-managers>
+                <div class="panel-header">
+                    <div>
+                        <h2 id="managers-heading">Hiring manager follow-ups</h2>
+                        <p>Review the list and copy or download a ready-to-send draft.</p>
+                    </div>
+                    {% if managers %}
+                    <div data-manager-picker hidden>
+                        <label class="form-label" for="manager-select">Hiring manager</label>
+                        <select class="form-select" id="manager-select">
+                            {% for manager in managers %}
+                            <option value="manager-{{ loop.index }}">{{ manager }} ({{ report.follow_ups_by_manager[manager]|length }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    {% endif %}
+                </div>
+                {% for manager in managers %}
+                {% set items = report.follow_ups_by_manager[manager] %}
+                <div id="manager-{{ loop.index }}" data-manager-panel>
+                    <div class="manager-bar">
+                        <div class="manager-label">
+                            <h3>{{ manager }}</h3>
+                            <span class="count-pill">{{ items|length }} {{ "follow-up" if items|length == 1 else "follow-ups" }}</span>
+                        </div>
+                        <div class="draft-actions" data-draft-actions hidden>
+                            <button class="btn btn-outline-primary btn-sm" type="button" data-copy>Copy draft</button>
+                            <button class="btn btn-primary btn-sm" type="button" data-download data-manager-name="{{ manager }}">Download .txt</button>
+                        </div>
+                    </div>
+                    <details class="draft-preview">
+                        <summary>Preview email draft</summary>
+                        <label class="visually-hidden" for="draft-{{ loop.index }}">Email draft for {{ manager }}</label>
+                        <textarea class="form-control" id="draft-{{ loop.index }}" data-draft readonly rows="8">{{ drafts[manager] }}</textarea>
+                    </details>
+                    <p class="draft-feedback" role="status" data-feedback></p>
+                    {{ follow_up_table(items, manager ~ " follow-ups") }}
+                </div>
+                {% else %}
+                <p class="empty-message">No assigned follow-ups for this report date.</p>
+                {% endfor %}
+            </section>
+
+            <section class="surface report-panel" id="unassigned" aria-labelledby="unassigned-heading">
+                <div class="panel-header">
+                    <div>
+                        <h2 id="unassigned-heading">Unassigned follow-ups</h2>
+                        <p>Assign a hiring manager so these overdue applications can be routed.</p>
+                    </div>
+                    <span class="count-pill">{{ report.unassigned_follow_ups|length }}</span>
+                </div>
+                {% if report.unassigned_follow_ups %}
+                {{ follow_up_table(report.unassigned_follow_ups, "Unassigned follow-ups") }}
+                {% else %}
+                <p class="empty-message">No unassigned follow-ups.</p>
+                {% endif %}
+            </section>
+
+            <section class="surface report-panel" id="warnings" aria-labelledby="warnings-heading">
+                <div class="panel-header">
+                    <div>
+                        <h2 id="warnings-heading">Data quality warnings</h2>
+                        <p>Check these records against the original export.</p>
+                    </div>
+                    <span class="count-pill count-warning">{{ report.warnings|length }}</span>
+                </div>
+                {% if report.warnings %}
+                <div class="table-responsive">
+                    <table class="table report-table align-middle mb-0" aria-label="Data quality warnings">
+                        <thead><tr>
+                            <th scope="col">Application</th>
+                            <th scope="col">Source rows</th>
+                            <th scope="col">Issue</th>
+                            <th scope="col">Suggested action</th>
+                        </tr></thead>
+                        <tbody>
+                            {% for warning in report.warnings %}
+                            {% set application = warning.source_rows[0] %}
+                            <tr>
+                                <td>
+                                    <strong>{{ application.candidate_name or "Name missing" }}</strong>
+                                    <small>{{ application.job_title or "Job title missing" }}</small>
+                                </td>
+                                <td>
+                                    {{ warning.source_rows|map(attribute='row_number')|join(', ') }}
+                                    {% if warning.selected_row_number is not none %}
+                                    <small>Used row {{ warning.selected_row_number }}</small>
+                                    {% endif %}
+                                </td>
+                                <td><strong class="warning-label">{{ warning.issue }}</strong></td>
+                                <td class="action-cell">{{ warning.suggested_action }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="empty-message">No data quality warnings.</p>
+                {% endif %}
+            </section>
+            {% elif report %}
+            <section class="surface empty-panel" role="status">
+                <h2>No application rows found</h2>
+                <p>{{ source_name }} is empty or contains only column headers. Choose an export with application rows.</p>
+            </section>
+            {% endif %}
+        </main>
+    </div>
+</body>
+</html>

@@ -1,0 +1,14 @@
+Subject: Recruitment follow-ups for {{ date_value }}
+
+Hi {{ manager }},
+
+Please review these applications that need follow-up.
+
+{% for item in items -%}
+{{ item.application.candidate_name or "Name missing" }} <{{ item.application.email }}> — {{ item.application.job_title }}
+{{ item.application.status }} since {{ item.application.status_date }} ({{ item.days_in_status }} {{ "day" if item.days_in_status == 1 else "days" }})
+Reason: {{ item.reason }}
+Next step: {{ item.suggested_action }}
+
+{% endfor -%}
+Thanks
