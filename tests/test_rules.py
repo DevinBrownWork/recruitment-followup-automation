@@ -147,9 +147,9 @@ def test_recent_rejection_overrides_an_old_overdue_status():
         (-1, REPORT_DATE + timedelta(days=1), "Future status date"),
     ],
 )
-def test_ambiguous_conflicts_stay_off_follow_up_lists(days, raw_date, issue):
+def test_ambiguous_conflicts_with_agreed_manager_and_eligible_statuses_need_review(days, raw_date, issue):
     first = _row(days=8)
-    second = _row(3, status="Offer Sent", days=days)
+    second = _row(3, status="Offer Sent", days=days, manager="  sAM ")
     second = replace(
         second,
         raw_values={**second.raw_values, "Status Date": raw_date},
@@ -159,12 +159,111 @@ def test_ambiguous_conflicts_stay_off_follow_up_lists(days, raw_date, issue):
 
     assert not report.follow_ups_by_manager
     assert not report.unassigned_follow_ups
+    assert report.total_unknown_waits == 0
+    assert report.total_manager_reviews == 1
+    (review,) = report.reviews_by_manager["Sam"]
+    assert review.candidate_name == "Alex Example"
+    assert review.possible_statuses == ("Assessment Completed", "Offer Sent")
     assert {warning.issue for warning in report.warnings} == {
         label for label in (issue, "Conflicting application records") if label
     }
     conflict = report.warnings[-1]
     assert conflict.selected_row_number is None
     assert conflict.source_rows == (first, second)
+    assert "Ask Sam" in conflict.suggested_action
+
+
+@pytest.mark.parametrize(("manager", "status"), [
+    ("Dana", "Offer Sent"),
+    (None, "Offer Sent"),
+    ("Sam", "Rejected"),
+    ("Sam", None),
+    ("Sam", "On hold"),
+])
+def test_conflicts_with_uncertain_routing_or_eligibility_are_office_only(manager, status):
+    first = _row()
+    second = _row(3, status=status, manager=manager, days=None)
+
+    report = build_report([first, second], REPORT_DATE)
+
+    assert not report.managers
+    assert report.total_follow_ups == report.total_unknown_waits == report.total_manager_reviews == 0
+    conflict = report.warnings[-1]
+    assert conflict.issue == "Conflicting application records"
+    assert conflict.source_rows == (first, second)
+    assert "Office manager" in conflict.suggested_action
+
+
+def test_review_only_considers_rows_that_could_be_current():
+    older = _row(manager="Dana", status="Rejected", days=20)
+    latest = _row(3, days=2)
+    undated = _row(4, days=None, status="Interview Requested")
+
+    report = build_report([older, latest, undated], REPORT_DATE)
+
+    (review,) = report.reviews_by_manager["Sam"]
+    assert review.possible_statuses == ("Assessment Completed", "Interview Requested")
+    assert report.warnings[-1].source_rows == (older, latest, undated)
+
+
+@pytest.mark.parametrize(("days", "raw_date", "issue", "reason"), [
+    (None, None, "Missing status date", "Missing status date"),
+    (None, "  ", "Missing status date", "Missing status date"),
+    (None, "31/31/2026", "Invalid status date", "Invalid status date"),
+    (-1, REPORT_DATE + timedelta(days=1), "Future status date", "Status date is after the report date"),
+])
+@pytest.mark.parametrize("manager", ["Sam", None])
+def test_unusable_date_keeps_original_action_and_warning(days, raw_date, issue, reason, manager):
+    row = _row(status="Offer Sent", days=days, manager=manager)
+    row = replace(row, raw_values={**row.raw_values, "Status Date": raw_date})
+
+    report = build_report([row], REPORT_DATE)
+
+    assert report.total_follow_ups == report.total_manager_reviews == 0
+    assert report.total_unknown_waits == 1
+    entries = report.unknown_waits_by_manager["Sam"] if manager else report.unassigned_unknown_waits
+    (item,) = entries
+    assert item.application == row
+    assert item.days_in_status is None
+    assert item.reason == reason
+    assert item.suggested_action == "Check the offer response and follow up if needed."
+    assert {warning.issue for warning in report.warnings} == (
+        {issue} if manager else {issue, "Missing hiring manager"}
+    )
+    date_warning = next(warning for warning in report.warnings if warning.issue == issue)
+    assert item.verification_action == date_warning.suggested_action
+
+
+def test_undated_duplicates_and_different_jobs_keep_distinct_application_counts():
+    first = _row(days=None)
+    duplicate = replace(first, row_number=3)
+    other_job = _row(4, job="Electrician", days=None)
+
+    report = build_report([first, duplicate, other_job], REPORT_DATE)
+
+    assert report.exact_duplicates_removed == 1
+    assert report.total_unknown_waits == 2
+    assert report.total_manager_reviews == 0
+    assert [item.application for item in report.unknown_waits_by_manager["Sam"]] == [first, other_job]
+    assert report.warnings[0].source_rows == (first, duplicate)
+
+
+def test_missing_identity_or_status_prevents_unknown_wait_routing():
+    rows = [
+        _row(email=None, days=None),
+        _row(3, email="no-job@example.com", job=None, days=None),
+        _row(4, email="missing-status@example.com", status=None, days=None),
+        _row(5, email="unrecognized-status@example.com", status="On hold", days=None),
+        _row(6, email="rejected@example.com", status="Rejected", days=None),
+    ]
+    report = build_report(rows, REPORT_DATE)
+
+    assert report.total_unknown_waits == 0
+    assert not report.managers
+    assert [warning.source_rows[0] for warning in report.warnings if warning.issue == "Missing status date"] == rows
+    assert {warning.issue for warning in report.warnings} == {
+        "Missing email", "Missing job title", "Missing status date", "Missing status", "Unrecognized status",
+    }
 
 
 def test_validates_non_overdue_and_rejected_rows_and_rows_without_an_identity():
@@ -245,6 +344,7 @@ def test_future_conflict_preserves_warnings_from_every_source_row_on_rerun():
 
     report = build_report([future, duplicate, older], REPORT_DATE)
     assert report.total_follow_ups == 0
+    assert report.total_unknown_waits == report.total_manager_reviews == 0
     assert report.exact_duplicates_removed == 1
     assert {
         warning.issue: tuple(row.row_number for row in warning.source_rows)
@@ -258,6 +358,7 @@ def test_future_conflict_preserves_warnings_from_every_source_row_on_rerun():
 
     later_report = build_report([future, duplicate, older], REPORT_DATE + timedelta(days=3))
     assert later_report.follow_ups_by_manager["Sam"][0].application == future
+    assert later_report.total_unknown_waits == later_report.total_manager_reviews == 0
     assert later_report.warnings[-1].selected_row_number == 4
     assert {warning.issue for warning in later_report.warnings} == {
         "Missing hiring manager", "Conflicting application records",

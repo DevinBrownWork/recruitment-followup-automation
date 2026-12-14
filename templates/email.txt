@@ -4,11 +4,45 @@ Hi {{ manager }},
 
 Please review these applications that need follow-up.
 
-{% for item in items -%}
+{% macro application_entry(item) -%}
 {{ item.application.candidate_name or "Name missing" }} <{{ item.application.email }}> — {{ item.application.job_title }}
+{% if item.days_in_status is none -%}
+{{ item.application.status }}
+Waiting time: Unknown
+{% else -%}
 {{ item.application.status }} since {{ item.application.status_date }} ({{ item.days_in_status }} {{ "day" if item.days_in_status == 1 else "days" }})
+{% endif -%}
 Reason: {{ item.reason }}
+{% if item.verification_action -%}
+Verify date: {{ item.verification_action }}
+{% endif -%}
 Next step: {{ item.suggested_action }}
+{%- endmacro -%}
+{% if items -%}
+Confirmed overdue ({{ items|length }})
+
+{% for item in items -%}
+{{ application_entry(item) }}
 
 {% endfor -%}
+{% endif -%}
+{% if unknown_waits -%}
+Unknown wait ({{ unknown_waits|length }})
+
+{% for item in unknown_waits -%}
+{{ application_entry(item) }}
+
+{% endfor -%}
+{% endif -%}
+{% if reviews -%}
+Needs review ({{ reviews|length }})
+
+{% for review in reviews -%}
+{{ review.candidate_name }} <{{ review.email }}> — {{ review.job_title }}
+Reason: Conflicting application records
+Possible statuses: {{ review.possible_statuses|join(", ") }}
+Next step: {{ review.suggested_action }}
+
+{% endfor -%}
+{% endif -%}
 Thanks

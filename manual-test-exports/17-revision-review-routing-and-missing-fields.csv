@@ -1,0 +1,10 @@
+"Candidate Name","Email","Job Title","Hiring Manager","Status","Status Date"
+"Aster Bell","aster.bell@example.test","Plumber","Mira Vale","Interview Requested","2026-11-20"
+"Aster Bell","aster.bell@example.test","Plumber",,"Offer Sent",
+"Bea Frost","bea.frost@example.test","Electrician","Theo Park","Assessment Completed","2026-11-20"
+"Bea Frost","bea.frost@example.test","Electrician","Theo Park",,"date pending"
+"Cam Reed","cam.reed@example.test","Office Assistant","Mira Vale","Rejected","2026-11-19"
+"Cam Reed","cam.reed@example.test","Office Assistant","Theo Park","Interview Requested","2026-11-27"
+"Cam Reed","cam.reed@example.test","Office Assistant","Theo Park","Send Assessment",
+,"unnamed@example.test","Plumber","Mira Vale","Interview Requested","2026-12-01"
+"Devin Coal","devin.coal@example.test",,"Mira Vale","Assessment Completed","invalid date"

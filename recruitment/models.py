@@ -21,12 +21,24 @@ class ApplicationRow:
 
 @dataclass(frozen=True, kw_only=True)
 class FollowUp:
-    """An overdue application and the action suggested by its current status."""
+    """An eligible application with a confirmed overdue or unknown wait."""
 
     application: ApplicationRow
-    days_in_status: int
+    days_in_status: int | None
     reason: str
     suggested_action: str
+    verification_action: str | None = None
+
+
+@dataclass(frozen=True, kw_only=True)
+class ApplicationReview:
+    """An application whose manager can verify its conflicting records."""
+
+    candidate_name: str
+    email: str
+    job_title: str
+    possible_statuses: tuple[str, ...]
+    suggested_action: str = "Verify the current status and status date before following up."
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -49,6 +61,18 @@ class ReportResult:
     warnings: tuple[DataWarning, ...] = ()
     exact_duplicates_removed: int = 0
     source_row_count: int = 0
+    unknown_waits_by_manager: Mapping[str, tuple[FollowUp, ...]] = field(default_factory=dict)
+    unassigned_unknown_waits: tuple[FollowUp, ...] = ()
+    reviews_by_manager: Mapping[str, tuple[ApplicationReview, ...]] = field(default_factory=dict)
+
+    @property
+    def managers(self) -> tuple[str, ...]:
+        return tuple(sorted(
+            self.follow_ups_by_manager.keys()
+            | self.unknown_waits_by_manager.keys()
+            | self.reviews_by_manager.keys(),
+            key=str.casefold,
+        ))
 
     @property
     def follow_up_counts_by_manager(self) -> dict[str, int]:
@@ -61,3 +85,13 @@ class ReportResult:
         return len(self.unassigned_follow_ups) + sum(
             len(follow_ups) for follow_ups in self.follow_ups_by_manager.values()
         )
+
+    @property
+    def total_unknown_waits(self) -> int:
+        return len(self.unassigned_unknown_waits) + sum(
+            len(items) for items in self.unknown_waits_by_manager.values()
+        )
+
+    @property
+    def total_manager_reviews(self) -> int:
+        return sum(len(items) for items in self.reviews_by_manager.values())

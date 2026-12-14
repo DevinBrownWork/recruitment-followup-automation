@@ -29,6 +29,13 @@ def test_sample_report_matches_worked_examples():
     assert report.follow_up_counts_by_manager == {"Dana Wu": 13, "Mike Torres": 5}
     assert len(report.unassigned_follow_ups) == 5
     assert report.total_follow_ups == 23
+    assert {
+        manager: [item.application.row_number for item in items]
+        for manager, items in report.unknown_waits_by_manager.items()
+    } == {"Dana Wu": [20, 46], "Mike Torres": [3, 4]}
+    assert [item.application.row_number for item in report.unassigned_unknown_waits] == [45]
+    assert report.total_unknown_waits == 5
+    assert report.total_manager_reviews == 0
 
     dana = report.follow_ups_by_manager["Dana Wu"]
     mike = report.follow_ups_by_manager["Mike Torres"]
@@ -83,6 +90,12 @@ def test_sample_csv_and_xlsx_make_the_same_report_decisions():
                 for manager, items in report.follow_ups_by_manager.items()
             },
             [(item.application.row_number, item.days_in_status) for item in report.unassigned_follow_ups],
+            {
+                manager: [(item.application.row_number, item.reason) for item in items]
+                for manager, items in report.unknown_waits_by_manager.items()
+            },
+            [(item.application.row_number, item.reason) for item in report.unassigned_unknown_waits],
+            report.reviews_by_manager,
             [
                 (warning.issue, [row.row_number for row in warning.source_rows], warning.selected_row_number)
                 for warning in report.warnings
