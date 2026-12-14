@@ -21,12 +21,42 @@
                 <td>{{ application.job_title }}</td>
                 <td>
                     <span class="stage">{{ application.status }}</span>
+                    {% if item.days_in_status is not none %}
                     <small><time datetime="{{ application.status_date }}">{{ application.status_date.strftime("%b %d, %Y") }}</time></small>
+                    {% endif %}
                 </td>
-                <td><span class="days">{{ item.days_in_status }}d</span></td>
+                <td><span class="days">{{ "Unknown" if item.days_in_status is none else item.days_in_status ~ "d" }}</span></td>
                 <td class="action-cell">
                     <strong>{{ item.reason }}</strong>
+                    {% if item.verification_action %}<small>{{ item.verification_action }}</small>{% endif %}
                     <small>{{ item.suggested_action }}</small>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{%- endmacro %}
+{% macro review_table(reviews) -%}
+<div class="table-responsive">
+    <table class="table report-table align-middle mb-0" aria-label="Needs review">
+        <thead>
+            <tr>
+                <th scope="col">Candidate</th>
+                <th scope="col">Job title</th>
+                <th scope="col">Possible statuses</th>
+                <th scope="col">Suggested action</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for review in reviews %}
+            <tr>
+                <td><strong>{{ review.candidate_name }}</strong><small>{{ review.email }}</small></td>
+                <td>{{ review.job_title }}</td>
+                <td>{{ review.possible_statuses|join(", ") }}</td>
+                <td class="action-cell">
+                    <strong>Conflicting application records</strong>
+                    <small>{{ review.suggested_action }}</small>
                 </td>
             </tr>
             {% endfor %}
@@ -56,7 +86,7 @@
                 <a href="#upload" class="nav-link nav-upload">Upload export</a>
                 {% if report and report.source_row_count %}
                 <a href="#managers" class="nav-link">Hiring managers</a>
-                <a href="#unassigned" class="nav-link">Unassigned <span>{{ report.unassigned_follow_ups|length }}</span></a>
+                <a href="#unassigned" class="nav-link">Unassigned <span>{{ report.unassigned_follow_ups|length + report.unassigned_unknown_waits|length }}</span></a>
                 <a href="#warnings" class="nav-link">Data warnings <span>{{ report.warnings|length }}</span></a>
                 {% endif %}
             </nav>
@@ -104,21 +134,31 @@
                 <div class="section-header">
                     <h2 id="overview-heading">Report overview</h2>
                 </div>
-                <div class="row row-cols-2 row-cols-lg-4 g-3 metrics">
+                <div class="row row-cols-2 row-cols-lg-3 g-3 metrics">
                     <div class="col"><div class="surface metric">
                         <div class="metric-label">Rows reviewed</div>
                         <strong id="rows-reviewed">{{ report.source_row_count }}</strong>
                         <small>{{ report.exact_duplicates_removed }} {{ "duplicate" if report.exact_duplicates_removed == 1 else "duplicates" }} removed</small>
                     </div></div>
                     <div class="col"><div class="surface metric metric-highlight">
-                        <div class="metric-label">Follow-ups due</div>
+                        <div class="metric-label">Confirmed overdue</div>
                         <strong id="total-follow-ups">{{ report.total_follow_ups }}</strong>
                         <small>Includes unassigned</small>
                     </div></div>
+                    <div class="col"><div class="surface metric">
+                        <div class="metric-label">Unknown wait</div>
+                        <strong id="total-unknown-waits">{{ report.total_unknown_waits }}</strong>
+                        <small>Includes unassigned</small>
+                    </div></div>
+                    <div class="col"><a href="#managers" class="surface metric metric-link">
+                        <div class="metric-label">Needs manager review</div>
+                        <strong id="total-manager-reviews">{{ report.total_manager_reviews }}</strong>
+                        <small>Conflicting records</small>
+                    </a></div>
                     <div class="col"><a href="#unassigned" class="surface metric metric-link">
                         <div class="metric-label">Unassigned</div>
-                        <strong id="unassigned-count">{{ report.unassigned_follow_ups|length }}</strong>
-                        <small>Follow-ups without an owner</small>
+                        <strong id="unassigned-count">{{ report.unassigned_follow_ups|length + report.unassigned_unknown_waits|length }}</strong>
+                        <small>{{ report.unassigned_follow_ups|length }} overdue · {{ report.unassigned_unknown_waits|length }} unknown wait</small>
                     </a></div>
                     <div class="col"><a href="#warnings" class="surface metric metric-link metric-warning">
                         <div class="metric-label">Data warnings</div>
@@ -139,19 +179,23 @@
                         <label class="form-label" for="manager-select">Hiring manager</label>
                         <select class="form-select" id="manager-select">
                             {% for manager in managers %}
-                            <option value="manager-{{ loop.index }}">{{ manager }} ({{ report.follow_ups_by_manager[manager]|length }})</option>
+                            {% set overdue_count = report.follow_ups_by_manager.get(manager, ())|length %}
+                            {% set unknown_count = report.unknown_waits_by_manager.get(manager, ())|length %}
+                            {% set review_count = report.reviews_by_manager.get(manager, ())|length %}
+                            <option value="manager-{{ loop.index }}">{{ manager }} ({{ overdue_count }} overdue{% if unknown_count %}, {{ unknown_count }} unknown wait{% endif %}{% if review_count %}, {{ review_count }} needs review{% endif %})</option>
                             {% endfor %}
                         </select>
                     </div>
                     {% endif %}
                 </div>
                 {% for manager in managers %}
-                {% set items = report.follow_ups_by_manager[manager] %}
+                {% set items = report.follow_ups_by_manager.get(manager, ()) %}
+                {% set unknown_waits = report.unknown_waits_by_manager.get(manager, ()) %}
+                {% set reviews = report.reviews_by_manager.get(manager, ()) %}
                 <div id="manager-{{ loop.index }}" data-manager-panel>
                     <div class="manager-bar">
                         <div class="manager-label">
                             <h3>{{ manager }}</h3>
-                            <span class="count-pill">{{ items|length }} {{ "follow-up" if items|length == 1 else "follow-ups" }}</span>
                         </div>
                         <div class="draft-actions" data-draft-actions hidden>
                             <button class="btn btn-outline-primary btn-sm" type="button" data-copy>Copy draft</button>
@@ -164,7 +208,18 @@
                         <textarea class="form-control" id="draft-{{ loop.index }}" data-draft readonly rows="8">{{ drafts[manager] }}</textarea>
                     </details>
                     <p class="draft-feedback" role="status" data-feedback></p>
-                    {{ follow_up_table(items, manager ~ " follow-ups") }}
+                    {% if items %}
+                    <h4 class="report-list-heading">Confirmed overdue <span class="count-pill">{{ items|length }}</span></h4>
+                    {{ follow_up_table(items, manager ~ " confirmed overdue") }}
+                    {% endif %}
+                    {% if unknown_waits %}
+                    <h4 class="report-list-heading">Unknown wait <span class="count-pill">{{ unknown_waits|length }}</span></h4>
+                    {{ follow_up_table(unknown_waits, manager ~ " unknown wait") }}
+                    {% endif %}
+                    {% if reviews %}
+                    <h4 class="report-list-heading">Needs review <span class="count-pill">{{ reviews|length }}</span></h4>
+                    {{ review_table(reviews) }}
+                    {% endif %}
                 </div>
                 {% else %}
                 <p class="empty-message">No assigned follow-ups for this report date.</p>
@@ -175,13 +230,18 @@
                 <div class="panel-header">
                     <div>
                         <h2 id="unassigned-heading">Unassigned follow-ups</h2>
-                        <p>Assign a hiring manager so these overdue applications can be routed.</p>
+                        <p>Assign a hiring manager to route these applications.</p>
                     </div>
-                    <span class="count-pill">{{ report.unassigned_follow_ups|length }}</span>
                 </div>
                 {% if report.unassigned_follow_ups %}
-                {{ follow_up_table(report.unassigned_follow_ups, "Unassigned follow-ups") }}
-                {% else %}
+                <h3 class="report-list-heading">Confirmed overdue <span class="count-pill">{{ report.unassigned_follow_ups|length }}</span></h3>
+                {{ follow_up_table(report.unassigned_follow_ups, "Unassigned confirmed overdue") }}
+                {% endif %}
+                {% if report.unassigned_unknown_waits %}
+                <h3 class="report-list-heading">Unknown wait <span class="count-pill">{{ report.unassigned_unknown_waits|length }}</span></h3>
+                {{ follow_up_table(report.unassigned_unknown_waits, "Unassigned unknown wait") }}
+                {% endif %}
+                {% if not report.unassigned_follow_ups and not report.unassigned_unknown_waits %}
                 <p class="empty-message">No unassigned follow-ups.</p>
                 {% endif %}
             </section>

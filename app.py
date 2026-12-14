@@ -67,21 +67,22 @@ def index():
         ), 400
 
     report = build_report(rows, report_date)
-    managers = sorted(report.follow_ups_by_manager, key=str.casefold)
     drafts = {
         manager: render_template(
             "email.txt",
             date_value=date_value,
             manager=manager,
-            items=report.follow_ups_by_manager[manager],
+            items=report.follow_ups_by_manager.get(manager, ()),
+            unknown_waits=report.unknown_waits_by_manager.get(manager, ()),
+            reviews=report.reviews_by_manager.get(manager, ()),
         )
-        for manager in managers
+        for manager in report.managers
     }
     return render_template(
         "index.html",
         report=report,
         date_value=date_value,
         source_name=upload.filename,
-        managers=managers,
+        managers=drafts.keys(),
         drafts=drafts,
     )

@@ -1,6 +1,6 @@
 # Weekly recruitment report
 
-**Status** — Finalized. The requirements and customer questions below record the original agreement.
+**Status** — Includes the approved changes for unknown waits and conflicting records.
 
 The tool takes a weekly Discovered export in CSV or `.xlsx` and prepares one follow-up list per hiring manager and a review report for the office manager.
 
@@ -20,19 +20,19 @@ List each application once using its status-specific rule. The export shows stat
 
 ## Expected reports
 
-- **Hiring manager** — A ready-to-send list of that manager’s overdue applications, oldest first. Include the report date, candidate name and email, job title, current status, status date, days in status, reason flagged, and suggested action.
-- **Office manager** — Show the report date, overdue counts by manager, and overdue applications without an owner. Include a separate data quality section covering every missing manager, missing or invalid date, and conflicting record, including applications that are within their waiting period or are rejected. Give the application, source row numbers, issue, and action needed. Show the row used for resolved conflicts and the number of exact duplicates removed.
+- **Hiring manager** — A ready-to-send draft with confirmed overdue applications oldest first, followed by separate **Unknown wait** and **Needs review** sections where applicable. Include the report date, candidate name and email, job title, known status and timing, reason, and suggested action. For an unknown wait, give the specific date issue and both the date verification step and the usual follow-up action. For unresolved conflicts routed to the hiring manager, list possible statuses and ask the manager to verify the current record.
+- **Office manager** — Show separate counts for confirmed overdue, unknown wait, and cases routed for manager review. Include unassigned overdue and unknown-wait applications and a separate data quality section covering missing fields, date issues, and conflicting records, including applications within their waiting period or rejected. Give the application, source row numbers, issue, and action needed. Show the row used for resolved conflicts and the number of exact duplicates removed.
 
 ## Messy data and edge cases
 
 - **Application identity** — Remove exact duplicate rows. Use trimmed, case-insensitive email and job title as the application key. Keep different jobs separate. This assumes one application per email and job title.
-- **Conflicts** — Use the uniquely latest dated row when valid dates establish the order and report the conflict. If a missing or invalid date or a tie at the latest date leaves the current row uncertain, send the conflict for review. Its overdue status stays undetermined.
-- **Missing fields and dates** — A missing manager prevents routing. A missing, unreadable, or future status date leaves the wait time unknown. Surface rows with a missing email or job title, or a blank or unrecognized status, for review. Accept Excel dates and the sample’s three date formats (`yyyy-mm-dd`, `d mmm yyyy`, and month-first `m/d/yyyy`).
+- **Conflicts** — Use the uniquely latest dated row when valid dates establish the order and report the conflict. Possible current rows include those tied at the latest valid date and any with blank, invalid, or future dates. Route an unresolved conflict to **Needs review** when all possible current rows name the same manager and all their statuses are eligible for follow-up. Otherwise flag it for office-manager review before routing.
+- **Missing fields and dates** — A missing manager sends otherwise eligible applications to Unassigned. A blank, invalid, or future status date on an established current row leaves the wait unknown. Surface rows with a missing email or job title, or a blank or unrecognized status, for office-manager review. Use **Name missing** when email and job title identify the application. Accept Excel dates and the sample’s three date formats (`yyyy-mm-dd`, `d mmm yyyy`, and month-first `m/d/yyyy`).
 - **File shape and size** — Match columns by header and ignore extras. Report missing required headers or an unreadable workbook clearly. An empty or header-only export should give a clear no-data result. Exports with 10,000 or more rows should produce complete reports under the same rules.
 
 ## Testing starting point
 
-For **November 30, 2026**, expect 47 source rows, 1 exact duplicate removed, and 44 email-and-job pairs. Verify 23 follow-ups (13 Dana Wu, 5 Mike Torres, 5 unassigned) and warnings for 10 missing managers, 5 missing dates, and 2 conflicts. Verify both file formats and test the thresholds, unresolved conflicts, date formats, and file edge cases above.
+For **November 30, 2026**, expect 47 source rows, 1 exact duplicate removed, and 44 email-and-job pairs. Verify 23 confirmed overdue (13 Dana Wu, 5 Mike Torres, 5 unassigned), 5 unknown waits (2 Dana Wu, 2 Mike Torres, 1 unassigned), and warnings for 10 missing managers, 5 missing dates, and 2 resolved conflicts. Verify both file formats and test the thresholds, unresolved conflicts, date formats, and file edge cases above.
 
 ## Questions we would ask the customer
 

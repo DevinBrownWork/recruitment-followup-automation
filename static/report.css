@@ -260,6 +260,15 @@ h3 { margin: 0; font-size: 1.03rem; font-weight: 680; }
 .draft-feedback { margin: 0 22px 9px; color: var(--green); font-size: .82rem; }
 .draft-feedback:empty { margin: 0; }
 
+.report-list-heading {
+    border-top: 1px solid var(--line);
+    font-size: .95rem;
+    margin: 0;
+    padding: 12px 22px;
+}
+
+.report-list-heading .count-pill { margin-left: 4px; }
+
 .report-table { --bs-table-bg: transparent; min-width: 680px; }
 .report-table th, .report-table td { padding: 10px 14px; }
 .report-table th:first-child, .report-table td:first-child { padding-left: 22px; }
